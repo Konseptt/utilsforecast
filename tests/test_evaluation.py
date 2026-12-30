@@ -466,6 +466,30 @@ def test_evaluate_cutoff_weighted_mean(engine):
     )
 
 
+@pytest.mark.parametrize("engine", ["pandas", "polars"])
+def test_weighted_mean_skips_all_missing_cutoff(engine):
+    df = pd.DataFrame(
+        {
+            "unique_id": ["a", "b", "a", "b"],
+            "cutoff": [1, 1, 2, 2],
+            "ds": [2, 2, 3, 3],
+            "y": [0.0, 0.0, 4.0, 8.0],
+            "model": [2.0, 3.0, 2.0, 6.0],
+        }
+    )
+    weights = pd.DataFrame({"unique_id": ["a", "b"], "weight": [1, 3]})
+    result = evaluate(
+        _to_engine(df, engine),
+        [mape],
+        weights=_to_engine(weights, engine),
+        cutoff_col="cutoff",
+        agg_fn="weighted_mean",
+    )
+    scores = nw.from_native(result).sort("cutoff")["model"]
+    assert scores.is_null().to_list() == [True, False]
+    assert scores.mean() == pytest.approx(0.3125)
+
+
 def test_evaluate_weights_validation(setup_series):
     weights = pd.DataFrame({"unique_id": [0], "weight": [1.0]})
     with pytest.raises(ValueError, match="agg_fn='weighted_mean'"):
